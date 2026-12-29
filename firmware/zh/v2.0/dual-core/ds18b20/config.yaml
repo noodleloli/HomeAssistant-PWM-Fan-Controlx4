@@ -3,6 +3,27 @@ esphome:
   # 追加本机 MAC 后缀，让同一份固件刷到多台设备时设备名唯一（例：esp32pwm22810-a1b2c3）
   name_add_mac_suffix: true
   friendly_name: ESP32 PWM 22810
+  # 所有组件都 setup 完（含从 NVS 恢复状态）之后，再把风扇 12V 电源开关
+  # 同步成风扇自身的开/关状态。
+  # 正常情况下恢复风扇状态时会触发 on_turn_on，但这里显式再同步一次：
+  # 防止出现「页面显示 ON、转速有值，但 12V 没通、风扇不转」的时序问题。
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          if (id(my_fan1).state) id(fan1_pwr).turn_on(); else id(fan1_pwr).turn_off();
+          if (id(my_fan2).state) id(fan2_pwr).turn_on(); else id(fan2_pwr).turn_off();
+          if (id(my_fan3).state) id(fan3_pwr).turn_on(); else id(fan3_pwr).turn_off();
+          if (id(my_fan4).state) id(fan4_pwr).turn_on(); else id(fan4_pwr).turn_off();
+
+# 断电保持的关键：
+# ESPHome 的 NVS 写入是「先放内存，再由 IntervalSyncer 定时 sync() 落 flash」，
+# 默认间隔 60s。如果改完转速 60s 内断电，改动根本没写进 flash，下次上电
+# 只能恢复到更早的值（甚至是默认值）——这就是「断电后设置全没了」的根因。
+# 改成 5s：和 5s 的温控调节周期对齐，最多丢 5s 的改动。
+# sync() 会先比对 flash 里已有内容，没变化不写，不会平白增加擦写次数。
+preferences:
+  flash_write_interval: 5s
 
 esp32:
   board: esp32dev
